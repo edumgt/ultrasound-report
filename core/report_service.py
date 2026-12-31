@@ -24,13 +24,13 @@ class ReportService:
         corrected, changes = self.corrector.correct(normalized)
         return normalize_measurements(corrected), changes
 
-    def build_report_bundle(self, text: str, template_name: str | None = None) -> Dict[str, Any]:
+    def build_report_bundle(self, text: str, template_name: str | None = None, report_status: str = 'draft') -> Dict[str, Any]:
         corrected_text, changes = self.correct_text(text)
         rule_structured = self.structurer.extract(corrected_text)
         llm_structured = self.llm_structurer.structure(corrected_text, rule_structured)
         structured = self._merge_structured(rule_structured, llm_structured)
         report_text = self.renderer.render(structured=structured, cleaned_text=corrected_text, template_name=template_name)
-        fhir_payload = self.renderer.render_fhir(structured=structured, cleaned_text=corrected_text)
+        fhir_payload = self.renderer.render_fhir(structured=structured, cleaned_text=corrected_text, report_status=report_status)
         return {
             'corrected_text': corrected_text,
             'changes': changes,

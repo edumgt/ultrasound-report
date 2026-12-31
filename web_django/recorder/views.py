@@ -34,11 +34,16 @@ def index(request: HttpRequest) -> HttpResponse:
     return render(request, 'recorder/index.html', {'sessions': sessions[:20], 'query': query, 'status_filter': status_filter})
 
 
+def detail_context(session: RecordingSession, form: RecordingSessionReviewForm) -> dict:
+    fhir_text = json.dumps(session.fhir_json, ensure_ascii=False, indent=2) if session.fhir_json else ''
+    return {'session': session, 'form': form, 'fhir_text': fhir_text}
+
+
 @require_GET
 def session_detail(request: HttpRequest, session_id: int) -> HttpResponse:
     session = get_object_or_404(RecordingSession, pk=session_id)
     form = RecordingSessionReviewForm(instance=session)
-    return render(request, 'recorder/session_detail.html', {'session': session, 'form': form})
+    return render(request, 'recorder/session_detail.html', detail_context(session, form))
 
 
 @require_GET
@@ -134,7 +139,7 @@ def session_review(request: HttpRequest, session_id: int) -> HttpResponse:
     session = get_object_or_404(RecordingSession, pk=session_id)
     form = RecordingSessionReviewForm(request.POST, instance=session)
     if not form.is_valid():
-        return render(request, 'recorder/session_detail.html', {'session': session, 'form': form}, status=400)
+        return render(request, 'recorder/session_detail.html', detail_context(session, form), status=400)
 
     before = {'report_status': session.report_status, 'corrected_transcript': session.corrected_transcript, 'report_text': session.report_text}
     updated = form.save(commit=False)
@@ -142,7 +147,7 @@ def session_review(request: HttpRequest, session_id: int) -> HttpResponse:
     if updated.report_status == RecordingSession.ReportStatus.FINAL:
         updated.finalized_at = timezone.now()
     service = build_report_service()
-    bundle = service.build_report_bundle(updated.corrected_transcript)
+    bundle = service.build_report_bundle(updated.corrected_transcript, report_status=updated.report_status)
     updated.domain = bundle['structured'].get('domain', 'generic')
     updated.report_text = updated.report_text or bundle['report_text']
     updated.structured_json = bundle['structured']
@@ -167,7 +172,7 @@ def session_review_api(request: HttpRequest, session_id: int) -> JsonResponse:
         session.finalized_at = timezone.now()
         session.reviewed_by = request.user
     service = build_report_service()
-    bundle = service.build_report_bundle(session.corrected_transcript)
+    bundle = service.build_report_bundle(session.corrected_transcript, report_status=session.report_status)
     session.domain = bundle['structured'].get('domain', session.domain)
     session.structured_json = bundle['structured']
     session.fhir_json = bundle['fhir_payload']

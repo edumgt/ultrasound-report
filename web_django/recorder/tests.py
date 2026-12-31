@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 
@@ -24,6 +25,15 @@ class ReportServiceTests(TestCase):
         self.assertEqual(bundle['structured']['size'], '1.5cm')
         self.assertEqual(normalize_measurements('3 by 2 밀리'), '3×2mm')
 
+    def test_fhir_status_and_attachment(self):
+        service = ReportService(Path(__file__).resolve().parents[2] / 'assets')
+        draft = service.build_report_bundle('Right Lobe Nodule 1cm')
+        final = service.build_report_bundle('Right Lobe Nodule 1cm', report_status='final')
+        self.assertEqual(draft['fhir_payload']['status'], 'partial')
+        self.assertEqual(final['fhir_payload']['status'], 'final')
+        attachment = base64.b64decode(draft['fhir_payload']['presentedForm'][0]['data'])
+        self.assertEqual(attachment.decode('utf-8'), draft['corrected_text'])
+
 
 class RecorderViewTests(TestCase):
     def setUp(self):
@@ -47,3 +57,9 @@ class RecorderViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         session.refresh_from_db()
         self.assertEqual(session.report_status, RecordingSession.ReportStatus.FINAL)
+        self.assertEqual(session.fhir_json['status'], 'final')
+
+    def test_detail_page_shows_escaped_fhir_json(self):
+        session = RecordingSession.objects.create(patient_id='P-3', fhir_json={'conclusion': '<b>결절</b>'})
+        response = self.client.get(reverse('session_detail', args=[session.id]))
+        self.assertContains(response, '&quot;conclusion&quot;: &quot;&lt;b&gt;결절&lt;/b&gt;&quot;')

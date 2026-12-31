@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 from typing import Any, Dict
@@ -35,18 +36,30 @@ class ReportRenderer:
         tpl = self.env.get_template(self.choose_template(structured, template_name))
         return tpl.render(structured=structured, cleaned_text=cleaned_text).strip()
 
-    def render_fhir(self, structured: Dict[str, Any], cleaned_text: str) -> Dict[str, Any]:
+    def render_fhir(self, structured: Dict[str, Any], cleaned_text: str, report_status: str = 'draft') -> Dict[str, Any]:
+        # FHIR의 final은 책임자가 확인한 보고서라는 뜻이므로 확정된 세션에만 쓴다.
+        is_final = report_status == 'final'
         return {
             'resourceType': 'DiagnosticReport',
-            'status': 'final',
+            'status': 'final' if is_final else 'partial',
             'code': {'text': 'Ultrasound report'},
             'conclusion': structured.get('impression') or cleaned_text,
             'presentedForm': [
-                {'contentType': 'text/plain', 'data': cleaned_text},
+                {
+                    'contentType': 'text/plain; charset=utf-8',
+                    'data': base64.b64encode(cleaned_text.encode('utf-8')).decode('ascii'),
+                },
             ],
-            'result': [
-                {'text': json.dumps(structured, ensure_ascii=False)},
+            'contained': [
+                {
+                    'resourceType': 'Observation',
+                    'id': 'structured',
+                    'status': 'final' if is_final else 'preliminary',
+                    'code': {'text': 'Structured ultrasound findings'},
+                    'valueString': json.dumps(structured, ensure_ascii=False),
+                },
             ],
+            'result': [{'reference': '#structured'}],
         }
 
     def render_pdf(self, structured: Dict[str, Any], cleaned_text: str, output_path: str | Path, template_name: str | None = None) -> str:

@@ -35,7 +35,7 @@
         <h2>Rendered Report</h2>
         <pre>{{ session.report_text|default:'-' }}</pre>
         <h2>FHIR JSON</h2>
-        <pre>{{ session.fhir_json|safe }}</pre>
+        <pre>{{ fhir_text|default:'-' }}</pre>
       </div>
     </section>
   </main>
